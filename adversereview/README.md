@@ -26,7 +26,7 @@ Card select karo → existing shop choose karo ya Add new shop se details bharo 
 
 ## Health aur external monitoring
 
-`GET /health` sirf `{"status":"ok"}` deta hai. Isse HTTP process check hota hai. Kisi external uptime monitor mein HTTP GET check banao, URL `https://YOUR_DOMAIN/health`, interval 10 minutes aur expected status 200 rakho. Request bhejne ka schedule monitor chalata hai. Express mein koi self-ping timer nahi hai.
+`GET /health` bina login ke `{"status":"ok"}` deta hai. Render par server start hone ke baad backend har 10 minute mein `RENDER_EXTERNAL_URL` ke `/health` par GET request bhejta hai. Agar service pehle se so rahi hai, use jagane ke liye bahar se request chahiye.
 
 Render Free par 15 minute idle rehne se service sleep kar sakti hai. Agli request par cold start lag sakta hai. Monthly instance hours, bandwidth aur build limits lagu hain. Monitor guaranteed uptime nahi deta. [Render Free limits](https://render.com/docs/free)
 

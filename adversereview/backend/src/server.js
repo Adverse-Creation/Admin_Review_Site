@@ -44,4 +44,18 @@ const server = app.listen(Number(PORT), (error) => {
     process.exit(1);
   }
   console.log("Adverse Card Manager listening on port " + server.address().port);
+  if (process.env.RENDER_EXTERNAL_URL) {
+    const healthUrl = new URL("/health", process.env.RENDER_EXTERNAL_URL);
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(healthUrl, { signal: AbortSignal.timeout(15000) });
+        await response.body?.cancel();
+        if (!response.ok) console.warn("Health ping returned HTTP", response.status);
+      } catch (error) {
+        console.warn("Health ping failed", error.message);
+      }
+    }, 10 * 60 * 1000);
+    timer.unref();
+    server.once("close", () => clearInterval(timer));
+  }
 });
