@@ -103,34 +103,25 @@ try {
     ).status,
     403,
   );
-  const fields = {
-    name: "Test shop",
-    address: "Test street",
-    reviewUrl: "https://g.page/r/example/review",
-  };
-  const shop = await json("/api/shops", "POST", fields, 201);
-  const create = (count, extra = {}) => json("/api/cards", "POST", { count, ...extra }, 201);
+  const fields = { name: "Test shop", address: "Test street", link: "https://g.page/r/example/review" };
+  const create = (count) => json("/api/cards", "POST", { count }, 201);
+  const save = (card, changes, status = 200) => expect("/api/cards/" + card._id, "PATCH", changes, status);
   const remove = card => expect("/api/cards/" + card._id, "DELETE", undefined, 204);
-  const [first] = await create(1, { shop: shop._id });
+  const [first] = await create(1);
   const [second] = await create(1);
+  await save(first, fields);
   const one = first.number, two = second.number;
-  const path = "/api/cards/" + first._id,
-    publicPath = "/r/" + one,
-    shopPath = "/api/shops/" + shop._id;
+  const path = "/api/cards/" + first._id, publicPath = "/r/" + one;
   const card = await json(path, "GET", undefined, 200);
   const stored = await cards.findOne({ _id: first._id });
-  assert.equal(stored.shop, shop._id);
+  assert.equal(stored.link, fields.link);
   assert.equal(stored.number, "AC-0101");
   assert.ok(stored.createdAt instanceof Date && stored.updatedAt instanceof Date);
-  assert.equal(card.shop.address, fields.address);
   const svg = await (await expect(path + "/qr", "GET", undefined, 200)).text();
   const png = PNG.sync.read(
     new Resvg(svg, { fitTo: { mode: "width", value: 512 } }).render().asPng(),
   );
-  assert.equal(
-    jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data,
-    card.url,
-  );
+  assert.equal(jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data, card.url);
   assert.equal(card.url, process.env.PUBLIC_BASE_URL + publicPath);
   const zip = await JSZip.loadAsync(
     await (
@@ -143,44 +134,39 @@ try {
     await zip.file("manifest.csv").async("string"),
     new RegExp(one + "," + one + "\\.svg," + card.url),
   );
-  log(
-    "create shop and blank cards, decode SVG against NFC URL, inspect ZIP and CSV",
-  );
-  await expect(path, "PATCH", { shop: shop._id }, 200);
+  log("create cards, decode SVG against NFC URL, inspect ZIP and CSV");
   const active = await expect(publicPath, "GET", undefined, 302);
-  assert.equal(active.headers.get("Location"), fields.reviewUrl);
+  assert.equal(active.headers.get("Location"), fields.link);
   assert.equal(active.headers.get("Cache-Control"), "no-store");
-  await expect(shopPath, "DELETE", undefined, 409);
-  fields.reviewUrl =
-    "https://search.google.com/local/writereview?placeid=test123";
+  fields.link = "https://search.google.com/local/writereview?placeid=test123";
   fields.name = "New shop name";
-  fields.address = "New shop address";
-  await expect(shopPath, "PUT", fields, 200);
+  await save(first, fields);
   await stop();
   await start();
   const edited = await json(path, "GET", undefined, 200);
-  const savedShop = await shops.findOne({ _id: shop._id });
-  for (const key of ["name", "address", "reviewUrl"]) {
-    assert.equal(savedShop[key], fields[key]);
-    assert.equal(edited.shop[key], fields[key]);
-  }
-  assert.ok(savedShop.updatedAt > savedShop.createdAt);
-  assert.equal(
-    (await expect(publicPath, "GET", undefined, 302)).headers.get("Location"),
-    fields.reviewUrl,
-  );
+  assert.equal(edited.name, fields.name);
+  assert.equal(edited.link, fields.link);
+  assert.equal(edited.address, fields.address);
+  assert.equal((await expect(publicPath, "GET", undefined, 302)).headers.get("Location"), fields.link);
   assert.match(
     await (await expect("/r/" + two, "GET", undefined, 200)).text(),
     new RegExp("/admin/cards/" + second._id),
   );
-  await expect(path, "PATCH", { enabled: false }, 200);
-  assert.match(
-    await (await expect(publicPath, "GET", undefined, 200)).text(),
-    /currently inactive/,
-  );
-  log(
-    "assignment, updated redirect, protected shop deletion, unassigned and disabled states",
-  );
+  await save(first, { enabled: false });
+  assert.match(await (await expect(publicPath, "GET", undefined, 200)).text(), /currently inactive/);
+  log("assignment, updated redirect, unassigned and disabled states");
+
+  // A card saved by the previous version only references a shop record.
+  await shops.insertOne({ _id: "SH-0001", name: "Old shop", address: "Old street", reviewUrl: "https://g.page/r/old/review" });
+  await cards.updateOne({ _id: second._id }, { $set: { shop: "SH-0001" } });
+  const old = await json("/api/cards/" + second._id, "GET", undefined, 200);
+  assert.deepEqual([old.name, old.address, old.status], ["Old shop", "Old street", "Active"]);
+  assert.equal((await expect("/r/" + two, "GET", undefined, 302)).headers.get("Location"), "https://g.page/r/old/review");
+  assert.equal((await cards.findOne({ _id: second._id })).link, undefined);
+  await save(second, { name: "", link: "", address: "" });
+  await expect("/r/" + two, "GET", undefined, 200);
+  log("old shop-linked cards keep working and can be cleared");
+
   const numbers = (batch) => batch.map((c) => c.number);
   const more = await create(3);
   assert.deepEqual(numbers(more), ["AC-0103", "AC-0104", "AC-0105"]);
@@ -194,38 +180,32 @@ try {
   const gaps = await create(4);
   assert.deepEqual(numbers(gaps), ["AC-0111", "AC-0112", "AC-0113", "AC-0114"]);
   await expect("/r/" + second.number, "GET", undefined, 404);
-  await expect("/api/cards/" + sixth._id, "PATCH", { shop: shop._id }, 200);
+  await save(sixth, fields);
   await expect(path, "DELETE", undefined, 204);
   await expect(publicPath, "GET", undefined, 404);
   assert.equal(await cards.findOne({ _id: first._id }), null);
-  assert.ok(await shops.findOne({ _id: shop._id }));
-  assert.equal((await cards.findOne({ _id: sixth._id })).shop, shop._id);
   const before = await cards.countDocuments();
   await db.command({ collMod: "cards", validator: { number: { $ne: "AC-0116" } } });
   await expect("/api/cards", "POST", { count: 2 }, 500);
   assert.equal(await cards.countDocuments(), before);
-  assert.equal(await cards.countDocuments({ number: one }), 0);
   await db.command({ collMod: "cards", validator: {} });
-  const batches = await Promise.all(
-    Array.from({ length: 4 }, () =>
-      json("/api/cards", "POST", { count: 2 }, 201),
-    ),
-  );
+  const batches = await Promise.all(Array.from({ length: 4 }, () => create(2)));
   assert.ok(batches.every(batch => batch.length === 2));
   assert.equal(new Set(batches.flat().map(c => c.number)).size, 8);
   assert.equal(await cards.countDocuments(), before + 8);
   await expect(path, "DELETE", undefined, 404);
-  log("restart persistence, numbers never reused, disabled reservations, stale deletion and atomic rollback");
-  await expect("/api/cards/" + gaps[0]._id, "PATCH", { shop: shop._id }, 200);
-  const linkShop = (reviewUrl, status) =>
-    json("/api/shops", "POST", { name: "Link shop", reviewUrl }, status);
-  assert.equal((await linkShop("instagram.com/adverse", 201)).reviewUrl, "https://instagram.com/adverse");
-  assert.equal((await linkShop("http://example.org/a?b=1#c", 201)).reviewUrl, "http://example.org/a?b=1#c");
-  assert.equal((await linkShop("https://maps.app.goo.gl/abc", 201)).reviewUrl, "https://maps.app.goo.gl/abc");
+  log("restart persistence, numbers never reused, stale deletion and atomic rollback");
+  for (const [given, saved] of [
+    ["instagram.com/adverse", "https://instagram.com/adverse"],
+    ["http://example.org/a?b=1#c", "http://example.org/a?b=1#c"],
+  ])
+    assert.equal((await (await save(gaps[0], { name: "Link", address: "Road", link: given })).json()).link, saved);
   for (const bad of ["javascript:alert(1)", "data:text/html,x", "mailto:a@b.com", "hello", "https://u:p@example.com", ""])
-    await linkShop(bad, 400);
+    await save(gaps[0], { name: "Link", address: "Road", link: bad }, 400);
+  await save(gaps[0], { name: "Link", address: " ", link: "https://example.org" }, 400);
+  await save(gaps[0], { name: "Link", link: "https://example.org" }, 400);
   const lower = await expect("/r/" + sixth.number.toLowerCase(), "GET", undefined, 302);
-  assert.equal(lower.headers.get("Location"), fields.reviewUrl);
+  assert.equal(lower.headers.get("Location"), fields.link);
   assert.equal(lower.headers.get("X-Frame-Options"), "DENY");
   log("any web link accepted, unsafe schemes refused, lowercase scan works");
 
@@ -259,7 +239,7 @@ try {
   await start();
   cookie = await signIn(newPassword, 204);
   log("password change, other sessions signed out, env hash recovery");
-  await verifyBrowser(base, newPassword, sixth, shop, cards, shops);
+  await verifyBrowser(base, newPassword, sixth, cards);
   await stop();
   await start();
   cookie = await signIn("browser-changed-password", 204);
@@ -268,11 +248,8 @@ try {
   await expect("/api/logout", "POST", {}, 204);
   for (const [p, m, b] of [
     ["/api/cards", "POST", {}],
-    [path, "PATCH", { shop: null }],
+    [path, "PATCH", { enabled: true }],
     [path, "DELETE"],
-    ["/api/shops", "POST", fields],
-    [shopPath, "PUT", fields],
-    [shopPath, "DELETE"],
     [path + "/qr", "GET"],
     ["/api/cards/export", "POST", { ids: [two] }],
   ])

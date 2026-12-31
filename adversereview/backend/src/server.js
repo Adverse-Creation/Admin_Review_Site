@@ -1,7 +1,6 @@
 import { connectDatabase } from "./config/db.js";
 import { createApp } from "./app.js";
 import { initializeCards } from "./models/Card.js";
-import { Shop } from "./models/Shop.js";
 
 const production = process.env.NODE_ENV === "production";
 const {
@@ -34,7 +33,7 @@ if (
 
 process.env.PUBLIC_BASE_URL = PUBLIC_BASE_URL;
 await connectDatabase(MONGODB_URI);
-await Promise.all([initializeCards(), Shop.init()]);
+await initializeCards();
 const app = createApp(production);
 const server = app.listen(Number(PORT), (error) => {
   if (error) {

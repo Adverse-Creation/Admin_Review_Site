@@ -1,6 +1,6 @@
 # Adverse Card Manager
 
-Adverse Creation ke pre-printed Google review cards ka admin panel. QR aur NFC par ek permanent card URL hota hai. Shop ka link update karte hi uske sab active cards naya destination kholte hain. Link Google review, Instagram, website, kuch bhi ho sakta hai (http/https).
+Adverse Creation ke pre-printed Google review cards ka admin panel. QR aur NFC par ek permanent card URL hota hai. Har card ka apna shop naam aur link hota hai. Link Google review, Instagram, website, kuch bhi ho sakta hai (http/https).
 
 ## Local setup
 
@@ -15,7 +15,9 @@ Adverse Creation ke pre-printed Google review cards ka admin panel. QR aur NFC p
 
 Cards → batch size (1–100) → Create batch. Naye cards selected milenge. Export ZIP mein har card ka SVG aur matching manifest.csv hai. QR ka white border preserve karo. Phone ki NFC-writing app mein matching NFC URL ko URL record ke roop mein likho. Card Setup mein single QR download, Copy NFC URL aur Test card bhi hain.
 
-Card select karo → existing shop choose karo ya Add new shop mein naam aur redirect link bharo → save karo. Address optional hai. Link koi bhi web link ho sakta hai; `https://` na likho to apne aap lag jaata hai. Unassign karne ke liye shop dropdown mein Unassigned save karo. Disable karne par number reserved rehta hai. Permanent delete ke baad woh printed card kaam nahi karta aur uska number dobara kabhi use nahi hota. Shop delete karne se pehle uske cards hatao ya reassign karo.
+Card select karo → shop ka naam, address aur redirect link bharo → Save. Link koi bhi web link ho sakta hai; `https://` na likho to apne aap lag jaata hai. Link hatane ke liye More options → Remove link. Disable karne par card band ho jaata hai. Permanent delete ke baad woh printed card kaam nahi karta aur uska number dobara kabhi use nahi hota.
+
+Purane version mein banaye gaye cards apna naam aur link `shops` collection se padhte hain, jab tak unhe dobara save na karo. Isliye `shops` collection delete mat karna.
 
 ## Password
 
@@ -32,7 +34,7 @@ Login rate limit client IP par chalta hai. Aage Vercel jaisa extra proxy ho to s
 
 ## Backup
 
-Database mein hi card → shop → link ki mapping hai. Data gaya to printed cards kaam nahi karenge. Atlas backup on karo ya regular `mongodump` lo.
+Database mein hi card → link ki mapping hai. Data gaya to printed cards kaam nahi karenge. Atlas backup on karo ya regular `mongodump` lo.
 
 ## Health aur external monitoring
 

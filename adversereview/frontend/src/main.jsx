@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { request } from "./api/client";
 import Cards from "./pages/Cards";
 import CardSetup from "./pages/CardSetup";
-import Shops from "./pages/Shops";
 import Login from "./pages/Login";
 import Password from "./pages/Password";
 import "./style.css";
@@ -14,9 +13,8 @@ function App() {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   const parts = location.pathname.split("/");
-  const shopScreen = parts[2] === "shops",
-    passwordScreen = parts[2] === "password",
-    id = parts[3];
+  const screen = parts[2] === "password" ? "password" : "cards",
+    id = parts[2] === "cards" ? parts[3] : undefined;
   useEffect(() => {
     const out = () => setAuth(false);
     window.addEventListener("signedout", out);
@@ -35,6 +33,11 @@ function App() {
       window.removeEventListener("pageshow", refreshRestoredPage);
     };
   }, []);
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(""), 6000);
+    return () => clearTimeout(timer);
+  }, [message]);
   async function run(action, onError = setMessage) {
     if (running.current) return;
     running.current = true;
@@ -50,56 +53,52 @@ function App() {
     }
   }
   const props = { run, busy, notify: setMessage, id };
+  const tab = (name, href, label) => (
+    <a href={href} className={screen === name ? "current" : ""}
+      aria-current={screen === name ? "page" : undefined}>
+      {label}
+    </a>
+  );
   return (
     <>
-      <header>
-        <div className="brand">
-          <b className="mark" aria-hidden="true">
-            A
-          </b>
-          <span>Adverse Creation</span>
-        </div>
-        {auth && (
-          <button
-            className="quiet"
-            onClick={() =>
-              run(async () => {
-                await request("/logout", "POST");
-                setAuth(false);
-              })
-            }
-          >
-            Sign out
-          </button>
-        )}
-      </header>
       {auth && (
-        <nav>
-          <a className={!shopScreen && !passwordScreen ? "current" : ""} href="/admin">
-            Cards
-          </a>
-          <a className={shopScreen ? "current" : ""} href="/admin/shops">
-            Shops
-          </a>
-          <a className={passwordScreen ? "current" : ""} href="/admin/password">
-            Password
-          </a>
-        </nav>
+        <header>
+          <div className="bar">
+            <a className="brand" href="/admin" aria-label="Adverse Creation home">
+              <b className="mark" aria-hidden="true">A</b>
+              <span>Adverse</span>
+            </a>
+            <nav>
+              {tab("cards", "/admin", "Cards")}
+              {tab("password", "/admin/password", "Password")}
+            </nav>
+            <button
+              className="ghost"
+              onClick={() =>
+                run(async () => {
+                  await request("/logout", "POST");
+                  setAuth(false);
+                })
+              }
+            >
+              Sign out
+            </button>
+          </div>
+        </header>
       )}
       <main>
         {message && (
-          <p className="notice" role="status">
-            {message}
-          </p>
+          <div className="toast" role="status">
+            <span>{message}</span>
+            <button aria-label="Close message" onClick={() => setMessage("")}>×</button>
+          </div>
         )}
         {auth === null ? (
-          <p>Loading…</p>
+          <p className="empty">Loading…</p>
         ) : !auth ? (
           <Login run={run} busy={busy} onLogin={() => setAuth(true)} />
-        ) : passwordScreen ? (
+        ) : screen === "password" ? (
           <Password {...props} />
-        ) : shopScreen ? (
-          <Shops key={id || "directory"} {...props} />
         ) : id ? (
           <CardSetup key={id} {...props} />
         ) : (

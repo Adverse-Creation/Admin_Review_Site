@@ -4,8 +4,10 @@ import { request } from "../api/client";
 export default function Password({ run, busy, notify }) {
   return (
     <>
-      <h1>Change password</h1>
-      <section>
+      <div className="pagehead">
+        <h1>Change password</h1>
+      </div>
+      <section className="panel">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -31,7 +33,7 @@ export default function Password({ run, busy, notify }) {
             Repeat new password
             <input type="password" name="repeat" autoComplete="new-password" minLength={12} required />
           </label>
-          <button disabled={busy}>Change password</button>
+          <button className="wide" disabled={busy}>Change password</button>
         </form>
       </section>
     </>
