@@ -9,13 +9,12 @@ export async function get(req, res) {
 }
 
 export async function create(req, res) {
-  const { count, shop } = req.body || {};
-  res.status(201).json(await cards.createCards(count ?? 1, shop ?? null));
+  res.status(201).json(await cards.createCards(req.body?.count ?? 1));
 }
 
 export async function update(req, res) {
-  const { shop, enabled } = req.body || {};
-  res.json(await cards.updateCard(req.params.id, { shop, enabled }));
+  const { name, link, address, enabled } = req.body || {};
+  res.json(await cards.updateCard(req.params.id, { name, link, address, enabled }));
 }
 
 export async function remove(req, res) {

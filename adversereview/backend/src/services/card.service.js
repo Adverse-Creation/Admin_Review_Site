@@ -1,60 +1,75 @@
 import mongoose from "mongoose";
-import { Card, syncCardCounter } from "../models/Card.js";
-import { Counter, Shop } from "../models/Shop.js";
-import { shopFields } from "./shop.service.js";
+import { Card, Counter, syncCardCounter } from "../models/Card.js";
 import { fail } from "../middleware/errors.js";
 import QRCode from "qrcode";
 import JSZip from "jszip";
 const qr = (url) =>
   QRCode.toString(url, { type: "svg", margin: 4, errorCorrectionLevel: "M" });
-export async function readCard(id) {
-  const card = await Card.findById(id).populate("shop").lean();
-  if (!card) fail(404, "Card not found.");
-  return cardView(card);
+
+// Older cards point at a record in "shops". Until such a card is saved again,
+// its name and link are read from there. Nothing in the database is rewritten.
+async function fillFromShops(cards) {
+  const old = cards.filter((card) => card.link === undefined && card.shop);
+  if (!old.length) return cards;
+  const shops = await mongoose.connection.db
+    .collection("shops")
+    .find({ _id: { $in: old.map((card) => card.shop) } })
+    .toArray();
+  const byId = new Map(shops.map((shop) => [shop._id, shop]));
+  for (const card of old) {
+    const shop = byId.get(card.shop);
+    if (!shop) continue;
+    card.name = shop.name;
+    card.link = shop.reviewUrl;
+    card.address = shop.address;
+  }
+  return cards;
 }
-function cardView(card) {
-  const status = !card.enabled
-    ? "Disabled"
-    : card.shop
-      ? "Active"
-      : "Unassigned";
+
+function cardView({ _id, number, name = "", link = "", address = "", enabled, createdAt }) {
   return {
-    ...card,
-    status,
-    url: process.env.PUBLIC_BASE_URL + "/r/" + card.number,
+    _id,
+    number,
+    name,
+    link,
+    address,
+    enabled,
+    createdAt,
+    status: !enabled ? "Disabled" : link ? "Active" : "Unassigned",
+    url: process.env.PUBLIC_BASE_URL + "/r/" + number,
   };
 }
 
-export async function createCards(count, shop) {
+async function view(card) {
+  if (!card) fail(404, "Card not found.");
+  await fillFromShops([card]);
+  return cardView(card);
+}
+
+export async function readCard(id) {
+  return view(await Card.findById(id).lean());
+}
+
+export async function createCards(count) {
   if (!Number.isInteger(count) || count < 1 || count > 100)
     fail(400, "Choose between 1 and 100 cards.");
-  if (shop !== null && (typeof shop !== "string" || !shop)) fail(400, "Invalid shop.");
 
   async function insert(session) {
-    if (shop) {
-      const savedShop = await Shop.findOneAndUpdate(
-        { _id: shop, deleting: false }, { $inc: { __v: 1 } }, { session, timestamps: false },
-      );
-      if (!savedShop) fail(400, "Select an available shop.");
-      shopFields(savedShop);
-    }
     const counter = await Counter.findByIdAndUpdate("AC", { $inc: { value: count } }, {
       session, upsert: true, returnDocument: "after",
     });
     const docs = Array.from({ length: count }, (_, index) => ({
       number: "AC-" + String(counter.value - count + 1 + index).padStart(4, "0"),
-      shop,
     }));
     return Card.insertMany(docs, { session, ordered: true });
   }
   for (let attempt = 0; attempt < 12; attempt++) {
     try {
-      const cards = count === 1 && !shop ? await insert(null) : await mongoose.connection.transaction(insert);
-      await Card.populate(cards, "shop");
-      return cards.map(card => cardView(card.toObject()));
+      const cards = count === 1 ? await insert(null) : await mongoose.connection.transaction(insert);
+      return cards.map((card) => cardView(card.toObject()));
     } catch (error) {
       if (error.code === 20)
-        fail(503, "Batch or assigned creation requires MongoDB Atlas or a local replica set.");
+        fail(503, "Batch creation requires MongoDB Atlas or a local replica set.");
       if (error.code !== 11000) throw error;
       await syncCardCounter();
     }
@@ -63,8 +78,8 @@ export async function createCards(count, shop) {
 }
 
 export async function listCards() {
-  const inventory = await Card.find().sort({ createdAt: -1, _id: 1 }).populate("shop").lean();
-  return inventory.map(cardView);
+  const cards = await Card.find().sort({ createdAt: -1, _id: 1 }).lean();
+  return (await fillFromShops(cards)).map(cardView);
 }
 
 export async function getCardQr(id) {
@@ -91,31 +106,49 @@ export async function exportCards(ids) {
   return zip.generateAsync({ type: "nodebuffer" });
 }
 
-export async function updateCard(id, { shop, enabled }) {
+// Any web link is allowed. Other schemes (javascript:, data:) are refused.
+function webLink(value) {
+  const invalid = "Enter a valid web link, for example https://example.com";
+  let text = value;
+  if (!/^https?:\/\//i.test(text)) {
+    if (!/^[^\s/:@?#]+\.[^\s/:@?#]+(:\d+)?([/?#]|$)/.test(text)) fail(400, invalid);
+    text = "https://" + text;
+  }
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    fail(400, invalid);
+  }
+  if (url.username || url.password || url.href.length > 2048) fail(400, invalid);
+  return url.href;
+}
+
+export async function updateCard(id, { name, link, address, enabled }) {
   const changes = {};
-  if (shop !== undefined) {
-    if (shop !== null) {
-      const record = typeof shop === "string" && await Shop.findOne({ _id: shop, deleting: false }).lean();
-      if (!record) fail(400, "Select an available shop.");
-      shopFields(record);
+  if (name !== undefined || link !== undefined || address !== undefined) {
+    if (
+      typeof name !== "string" || typeof link !== "string" || typeof address !== "string" ||
+      name.length > 200 || link.length > 2048 || address.length > 500
+    )
+      fail(400, "Enter a shop name, address and link.");
+    Object.assign(changes, { name: name.trim(), link: link.trim(), address: address.trim() });
+    // All empty removes the shop from the card.
+    if (changes.name || changes.link || changes.address) {
+      if (!changes.name) fail(400, "Enter a shop name.");
+      if (!changes.address) fail(400, "Enter the shop address.");
+      changes.link = webLink(changes.link);
     }
-    changes.shop = shop;
   }
   if (enabled !== undefined) {
     if (typeof enabled !== "boolean") fail(400, "Invalid enabled flag.");
     changes.enabled = enabled;
   }
   if (!Object.keys(changes).length) fail(400, "No changes supplied.");
-  const card = await Card.findByIdAndUpdate(id, changes, {
+  return view(await Card.findByIdAndUpdate(id, changes, {
     runValidators: true,
     returnDocument: "after",
-  }).populate("shop").lean();
-  if (!card) fail(404, "Card not found.");
-  if (shop && !(await Shop.exists({ _id: shop, deleting: false }))) {
-    await Card.updateOne({ _id: id, shop }, { shop: null });
-    fail(409, "Shop became unavailable. Select another shop.");
-  }
-  return cardView(card);
+  }).lean());
 }
 
 export async function deleteCard(id) {
@@ -125,5 +158,7 @@ export async function deleteCard(id) {
 export async function findPrintedCard(value) {
   const number = value.toUpperCase();
   if (!/^AC-\d{4,}$/.test(number)) return null;
-  return Card.findOne({ number }).populate("shop", "reviewUrl").lean();
+  const card = await Card.findOne({ number }).lean();
+  if (card) await fillFromShops([card]);
+  return card;
 }
