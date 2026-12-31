@@ -6,6 +6,10 @@ export async function verifyBrowser(base, password, card, shop, cards, shops) {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(12000);
+    const errors = [];
+    page.on("console", (message) => {
+      if (message.text().includes("Content Security Policy")) errors.push(message.text());
+    });
     await page.goto(base + "/admin");
     await page.getByLabel("Admin password").fill(password);
     await page.getByRole("button", { name: "Sign in" }).click();
@@ -20,14 +24,14 @@ export async function verifyBrowser(base, password, card, shop, cards, shops) {
     const download = await downloading;
     assert.equal(download.suggestedFilename(), card.number + ".svg");
     assert.equal(await download.failure(), null);
-    await page.getByText("Edit shop details and review link").click();
+    await page.getByText("Edit shop and link").click();
     await page.getByLabel("Shop name").fill("  Browser verified  ");
-    await page.getByLabel("Address", { exact: true }).fill("Browser address");
-    const review = page.getByLabel("Google review URL");
-    await review.fill("https://example.com/bad");
+    await page.getByLabel("Address (optional)").fill("Browser address");
+    const review = page.getByLabel("Redirect link");
+    await review.fill("javascript:alert(1)");
     await page.getByRole("button", { name: "Update shop details" }).click();
-    await page.getByRole("alert").filter({ hasText: "HTTPS" }).waitFor();
-    assert.equal(await review.inputValue(), "https://example.com/bad");
+    await page.getByRole("alert").filter({ hasText: "web link" }).waitFor();
+    assert.equal(await review.inputValue(), "javascript:alert(1)");
     assert.equal(await page.getByLabel("Shop name").inputValue(), "  Browser verified  ");
     const url = "https://g.page/r/browser-test/review";
     await review.fill(url);
@@ -58,10 +62,10 @@ export async function verifyBrowser(base, password, card, shop, cards, shops) {
     await assign.click();
     await page.getByRole("alert").filter({ hasText: "Shop name" }).waitFor();
     await page.getByLabel("Shop name").fill("Counter assignment");
-    await page.getByLabel("Address", { exact: true }).fill("Counter address");
-    await review.fill("https://example.com/invalid");
+    await page.getByLabel("Address (optional)").fill("Counter address");
+    await review.fill("not a link");
     await assign.click();
-    await page.getByRole("alert").filter({ hasText: "HTTPS" }).waitFor();
+    await page.getByRole("alert").filter({ hasText: "web link" }).waitFor();
     const destination = "https://g.page/counter-test/review";
     await review.fill(destination);
     await assign.click();
@@ -87,7 +91,7 @@ export async function verifyBrowser(base, password, card, shop, cards, shops) {
     await page.getByRole("navigation").getByRole("link", { name: "Shops" }).click();
     await page.getByRole("link", { name: "Add shop" }).click();
     await page.getByLabel("Shop name").fill("Shop deletion test");
-    await page.getByLabel("Address", { exact: true }).fill("Test address");
+    await page.getByLabel("Address (optional)").fill("Test address");
     await review.fill(destination);
     await page.getByRole("button", { name: "Save shop", exact: true }).click();
     await page.getByText("Shop created.", { exact: true }).waitFor();
@@ -99,6 +103,18 @@ export async function verifyBrowser(base, password, card, shop, cards, shops) {
     await page.getByRole("link").filter({ hasText: "Counter assignment" }).waitFor();
     assert.equal(await page.getByText("Shop deletion test", { exact: true }).count(), 0);
     assert.equal(await shops.findOne({ _id: shopId }), null);
+    await page.getByRole("navigation").getByRole("link", { name: "Password" }).click();
+    const next = "browser-changed-password";
+    await page.getByLabel("Current password").fill(password);
+    await page.getByLabel("New password (at least 12 characters)").fill(next);
+    await page.getByLabel("Repeat new password").fill(next);
+    await page.getByRole("button", { name: "Change password" }).click();
+    await page.getByText("Password changed.", { exact: false }).waitFor();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByLabel("Admin password").fill(next);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Sign out" }).waitFor();
+    assert.deepEqual(errors, []);
     console.log("PASS Chrome edit, validation failure, normalized saved form, refresh, Back, delete");
   } finally {
     await browser.close();

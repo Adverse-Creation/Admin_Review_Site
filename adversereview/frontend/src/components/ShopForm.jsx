@@ -23,17 +23,17 @@ export default function ShopForm({
     >
       {[
         ["name", "Shop name"],
-        ["address", "Address"],
-        ["owner", "Client / owner (optional)"],
-        ["reviewUrl", "Google review URL"],
-        ["website", "Client website (optional)"],
+        ["reviewUrl", "Redirect link"],
+        ["address", "Address (optional)"],
       ].map(([key, title]) => (
         <label key={key}>
           {title}
           <input
             name={key}
-            required={["name", "address", "reviewUrl"].includes(key)}
-            type={["reviewUrl", "website"].includes(key) ? "url" : "text"}
+            required={key !== "address"}
+            type="text"
+            inputMode={key === "reviewUrl" ? "url" : undefined}
+            placeholder={key === "reviewUrl" ? "https://… (QR scan opens this link)" : undefined}
             maxLength={2048}
             defaultValue={shop[key] || ""}
           />

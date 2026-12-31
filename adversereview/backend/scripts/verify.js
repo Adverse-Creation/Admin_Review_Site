@@ -107,7 +107,6 @@ try {
     name: "Test shop",
     address: "Test street",
     reviewUrl: "https://g.page/r/example/review",
-    website: "https://example.org",
   };
   const shop = await json("/api/shops", "POST", fields, 201);
   const create = (count, extra = {}) => json("/api/cards", "POST", { count, ...extra }, 201);
@@ -121,7 +120,7 @@ try {
   const card = await json(path, "GET", undefined, 200);
   const stored = await cards.findOne({ _id: first._id });
   assert.equal(stored.shop, shop._id);
-  assert.equal(stored.number, "AC-0001");
+  assert.equal(stored.number, "AC-0101");
   assert.ok(stored.createdAt instanceof Date && stored.updatedAt instanceof Date);
   assert.equal(card.shop.address, fields.address);
   const svg = await (await expect(path + "/qr", "GET", undefined, 200)).text();
@@ -182,19 +181,19 @@ try {
   log(
     "assignment, updated redirect, protected shop deletion, unassigned and disabled states",
   );
+  const numbers = (batch) => batch.map((c) => c.number);
   const more = await create(3);
-  assert.deepEqual(more.map(c => c.number), ["AC-0003","AC-0004","AC-0005"]);
-  await Promise.all([second,...more].map(remove));
-  const filled = await create(3);
-  assert.deepEqual(filled.map(c => c.number), ["AC-0002","AC-0003","AC-0004"]);
+  assert.deepEqual(numbers(more), ["AC-0103", "AC-0104", "AC-0105"]);
+  await Promise.all([second, ...more].map(remove));
+  const later = await create(3);
+  assert.deepEqual(numbers(later), ["AC-0106", "AC-0107", "AC-0108"]);
   const [fifth] = await create(1);
   const [sixth] = await create(1);
-  assert.equal(fifth.number, "AC-0005");
-  assert.equal(sixth.number, "AC-0006");
   await expect("/api/cards/" + second._id, "DELETE", undefined, 404);
-  await Promise.all([filled[0], filled[2], fifth].map(remove));
+  await Promise.all([later[0], later[2], fifth].map(remove));
   const gaps = await create(4);
-  assert.deepEqual(gaps.map(c => c.number), ["AC-0002","AC-0004","AC-0005","AC-0007"]);
+  assert.deepEqual(numbers(gaps), ["AC-0111", "AC-0112", "AC-0113", "AC-0114"]);
+  await expect("/r/" + second.number, "GET", undefined, 404);
   await expect("/api/cards/" + sixth._id, "PATCH", { shop: shop._id }, 200);
   await expect(path, "DELETE", undefined, 204);
   await expect(publicPath, "GET", undefined, 404);
@@ -202,7 +201,7 @@ try {
   assert.ok(await shops.findOne({ _id: shop._id }));
   assert.equal((await cards.findOne({ _id: sixth._id })).shop, shop._id);
   const before = await cards.countDocuments();
-  await db.command({ collMod: "cards", validator: { number: { $ne: "AC-0008" } } });
+  await db.command({ collMod: "cards", validator: { number: { $ne: "AC-0116" } } });
   await expect("/api/cards", "POST", { count: 2 }, 500);
   assert.equal(await cards.countDocuments(), before);
   assert.equal(await cards.countDocuments({ number: one }), 0);
@@ -216,11 +215,54 @@ try {
   assert.equal(new Set(batches.flat().map(c => c.number)).size, 8);
   assert.equal(await cards.countDocuments(), before + 8);
   await expect(path, "DELETE", undefined, 404);
-  log("restart persistence, smallest gaps, disabled reservations, stale deletion and atomic rollback");
+  log("restart persistence, numbers never reused, disabled reservations, stale deletion and atomic rollback");
   await expect("/api/cards/" + gaps[0]._id, "PATCH", { shop: shop._id }, 200);
-  await verifyBrowser(base, password, sixth, shop, cards, shops);
+  const linkShop = (reviewUrl, status) =>
+    json("/api/shops", "POST", { name: "Link shop", reviewUrl }, status);
+  assert.equal((await linkShop("instagram.com/adverse", 201)).reviewUrl, "https://instagram.com/adverse");
+  assert.equal((await linkShop("http://example.org/a?b=1#c", 201)).reviewUrl, "http://example.org/a?b=1#c");
+  assert.equal((await linkShop("https://maps.app.goo.gl/abc", 201)).reviewUrl, "https://maps.app.goo.gl/abc");
+  for (const bad of ["javascript:alert(1)", "data:text/html,x", "mailto:a@b.com", "hello", "https://u:p@example.com", ""])
+    await linkShop(bad, 400);
+  const lower = await expect("/r/" + sixth.number.toLowerCase(), "GET", undefined, 302);
+  assert.equal(lower.headers.get("Location"), fields.reviewUrl);
+  assert.equal(lower.headers.get("X-Frame-Options"), "DENY");
+  log("any web link accepted, unsafe schemes refused, lowercase scan works");
+
+  const newPassword = randomUUID();
+  const change = (currentPassword, next, status) =>
+    expect("/api/password", "POST", { currentPassword, newPassword: next }, status);
+  const signIn = async (value, status) => {
+    const res = await call("/api/login", "POST", { password: value }, { Cookie: "" });
+    assert.equal(res.status, status);
+    return res.headers.get("set-cookie")?.split(";")[0];
+  };
+  const otherDevice = await signIn(password, 204);
+  await change("wrong password", newPassword, 400);
+  await change(password, "short", 400);
+  const changed = await change(password, newPassword, 204);
+  cookie = changed.headers.get("set-cookie").split(";")[0];
+  await expect("/api/session", "GET", undefined, 200);
+  assert.equal((await call("/api/session", "GET", undefined, { Cookie: otherDevice })).status, 401);
+  await signIn(password, 401);
   await stop();
   await start();
+  cookie = await signIn(newPassword, 204);
+  const initialHash = process.env.ADMIN_PASSWORD_HASH;
+  process.env.ADMIN_PASSWORD_HASH = await bcrypt.hash(password, 10);
+  await stop();
+  await start();
+  await expect("/api/session", "GET", undefined, 401);
+  await signIn(newPassword, 401);
+  process.env.ADMIN_PASSWORD_HASH = initialHash;
+  await stop();
+  await start();
+  cookie = await signIn(newPassword, 204);
+  log("password change, other sessions signed out, env hash recovery");
+  await verifyBrowser(base, newPassword, sixth, shop, cards, shops);
+  await stop();
+  await start();
+  cookie = await signIn("browser-changed-password", 204);
   await expect("/r/" + sixth.number, "GET", undefined, 404);
   await expect("/api/cards/" + sixth._id, "GET", undefined, 404);
   await expect("/api/logout", "POST", {}, 204);

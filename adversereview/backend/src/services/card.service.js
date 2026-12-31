@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
-import { Card } from "../models/Card.js";
-import { Shop } from "../models/Shop.js";
+import { Card, syncCardCounter } from "../models/Card.js";
+import { Counter, Shop } from "../models/Shop.js";
 import { shopFields } from "./shop.service.js";
 import { fail } from "../middleware/errors.js";
 import QRCode from "qrcode";
@@ -38,12 +38,13 @@ export async function createCards(count, shop) {
       if (!savedShop) fail(400, "Select an available shop.");
       shopFields(savedShop);
     }
-    const occupied = new Set(await Card.distinct("number").session(session));
-    const docs = [];
-    for (let n = 1; docs.length < count; n++) {
-      const number = "AC-" + String(n).padStart(4, "0");
-      if (!occupied.has(number)) docs.push({ number, shop });
-    }
+    const counter = await Counter.findByIdAndUpdate("AC", { $inc: { value: count } }, {
+      session, upsert: true, returnDocument: "after",
+    });
+    const docs = Array.from({ length: count }, (_, index) => ({
+      number: "AC-" + String(counter.value - count + 1 + index).padStart(4, "0"),
+      shop,
+    }));
     return Card.insertMany(docs, { session, ordered: true });
   }
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -55,6 +56,7 @@ export async function createCards(count, shop) {
       if (error.code === 20)
         fail(503, "Batch or assigned creation requires MongoDB Atlas or a local replica set.");
       if (error.code !== 11000) throw error;
+      await syncCardCounter();
     }
   }
   fail(409, "Inventory changed during allocation. Retry the batch.");
@@ -120,7 +122,8 @@ export async function deleteCard(id) {
   if (!(await Card.findByIdAndDelete(id))) fail(404, "Card not found.");
 }
 
-export async function findPrintedCard(number) {
+export async function findPrintedCard(value) {
+  const number = value.toUpperCase();
   if (!/^AC-\d{4,}$/.test(number)) return null;
   return Card.findOne({ number }).populate("shop", "reviewUrl").lean();
 }

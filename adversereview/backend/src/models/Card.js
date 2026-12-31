@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
+import { Counter } from "./Shop.js";
 const { Schema, model } = mongoose;
 export const Card = model(
   "Card",
@@ -13,6 +14,12 @@ export const Card = model(
     { timestamps: true, autoIndex: false },
   ),
 );
+// The counter only moves forward, so a deleted card's number is never issued again.
+export async function syncCardCounter() {
+  const numbers = await Card.distinct("number");
+  const highest = numbers.reduce((max, n) => Math.max(max, Number(/^AC-(\d+)$/.exec(n)?.[1] ?? 0)), 0);
+  await Counter.updateOne({ _id: "AC" }, { $max: { value: highest } }, { upsert: true });
+}
 // Legacy cards keep their original _id. Only new cards use opaque record IDs.
 export async function initializeCards() {
   await Card.init();
@@ -24,4 +31,6 @@ export async function initializeCards() {
     throw new Error("Conflicting printed card numbers: " + JSON.stringify(conflicts));
   await Card.collection.updateMany({ number: null }, [{ $set: { number: "$_id" } }]);
   await Card.createIndexes();
+  await Counter.init();
+  await syncCardCounter();
 }

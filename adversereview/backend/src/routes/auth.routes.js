@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
-import { login, logout } from "../controllers/auth.controller.js";
+import { changePassword, login, logout } from "../controllers/auth.controller.js";
 import { requireAdmin } from "../middleware/admin.js";
 
 export const authRoutes = Router();
@@ -14,4 +14,5 @@ const attempts = rateLimit({
 });
 authRoutes.post("/login", attempts, login);
 authRoutes.get("/session", requireAdmin, (req, res) => res.json({ authenticated: true }));
+authRoutes.post("/password", requireAdmin, attempts, changePassword);
 authRoutes.post("/logout", requireAdmin, logout);

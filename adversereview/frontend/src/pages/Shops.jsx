@@ -36,7 +36,7 @@ export default function Shops({ id, run, busy, notify }) {
                   } else {
                     setShop(await request(path, "PUT", fields));
                     notify(
-                      "Shop saved. Assigned cards use the updated review link.",
+                      "Shop saved. Assigned cards now open the updated link.",
                     );
                   }
                 }, showError)
@@ -51,7 +51,7 @@ export default function Shops({ id, run, busy, notify }) {
             )}
             <h2>Assigned cards</h2>
             {shop.cards.length > 0 && (
-              <p>Updating the review link changes the destination for every card listed here.</p>
+              <p>Updating the link changes the destination for every card listed here.</p>
             )}
             {shop.cards.map((c) => (
               <a className="row" key={c._id} href={"/admin/cards/" + c._id}>
@@ -81,7 +81,7 @@ export default function Shops({ id, run, busy, notify }) {
       </>
     );
   const visible = shops.filter((s) =>
-    [s._id, s.name, s.address, s.owner]
+    [s._id, s.name, s.address, s.reviewUrl]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -111,7 +111,7 @@ export default function Shops({ id, run, busy, notify }) {
           <div>
             <strong>{s.name}</strong>
             <span>
-              {s._id} · {s.address}
+              {[s._id, s.address].filter(Boolean).join(" · ")}
             </span>
           </div>
         </a>

@@ -1,19 +1,26 @@
-import bcrypt from "bcryptjs";
 import { fail } from "../middleware/errors.js";
+import { currentHash, fingerprint, matches, setPassword } from "../services/password.service.js";
 
-export async function login(req, res, next) {
-  const password = req.body?.password;
-  if (
-    typeof password !== "string" ||
-    Buffer.byteLength(password) > 72 ||
-    !(await bcrypt.compare(password, process.env.ADMIN_PASSWORD_HASH))
-  )
-    fail(401, "Incorrect password.");
+function startSession(req, res, next, hash) {
   req.session.regenerate((error) => {
     if (error) return next(error);
-    req.session.admin = true;
+    req.session.admin = fingerprint(hash);
     req.session.save((error) => (error ? next(error) : res.sendStatus(204)));
   });
+}
+
+export async function login(req, res, next) {
+  const hash = await currentHash();
+  if (!(await matches(req.body?.password, hash))) {
+    console.warn("Failed login from", req.ip);
+    fail(401, "Incorrect password.");
+  }
+  startSession(req, res, next, hash);
+}
+
+export async function changePassword(req, res, next) {
+  const { currentPassword, newPassword } = req.body || {};
+  startSession(req, res, next, await setPassword(currentPassword, newPassword));
 }
 
 export function logout(req, res, next) {

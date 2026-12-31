@@ -10,7 +10,18 @@ import { publicRoutes } from "./routes/public.routes.js";
 export function createApp(production) {
   const app = express();
   app.disable("x-powered-by");
-  if (production) app.set("trust proxy", 1);
+  if (production) app.set("trust proxy", Number(process.env.TRUST_PROXY || 1));
+  app.use((req, res, next) => {
+    res.set({
+      "Content-Security-Policy":
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+    });
+    if (production) res.set("Strict-Transport-Security", "max-age=31536000");
+    next();
+  });
   app.use(publicRoutes);
   app.use("/api", express.json({ limit: "16kb" }), adminMiddleware(production), authRoutes, requireAdmin);
   app.use("/api/cards", cardRoutes);
