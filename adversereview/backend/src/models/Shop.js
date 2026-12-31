@@ -8,8 +8,6 @@ export const Shop = model(
       _id: String,
       name: String,
       address: String,
-      owner: String,
-      website: String,
       reviewUrl: { type: String, required: true, trim: true },
       deleting: { type: Boolean, default: false, select: false },
     },

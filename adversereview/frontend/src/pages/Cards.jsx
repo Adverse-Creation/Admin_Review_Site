@@ -13,8 +13,10 @@ export default function Cards({ run, busy, notify }) {
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   }
+  const term = query.trim().toLowerCase();
   const visible = cards.filter((card) =>
-    card.number.includes(query.trim().toUpperCase()),
+    card.number.toLowerCase().includes(term) ||
+    (card.shop?.name ?? "").toLowerCase().includes(term),
   );
   return (
     <>
@@ -47,10 +49,10 @@ export default function Cards({ run, busy, notify }) {
           <button disabled={busy}>Create batch</button>
         </form>
         <label>
-          Search by card number
+          Search by card number or shop
           <input
             type="search"
-            placeholder="AC-0001"
+            placeholder="AC-0001 or shop name"
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -89,11 +91,7 @@ export default function Cards({ run, busy, notify }) {
             <strong>{card.number}</strong>
             <span>
               {card.shop
-                ? card.shop._id +
-                  " · " +
-                  card.shop.name +
-                  " · " +
-                  card.shop.address
+                ? [card.shop._id, card.shop.name, card.shop.address].filter(Boolean).join(" · ")
                 : "No shop assigned"}
             </span>
           </a>

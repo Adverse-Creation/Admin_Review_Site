@@ -17,6 +17,7 @@ export default function CardSetup({ id, run, busy, notify }) {
       setCard(item);
       choose(item.shop?._id || "");
       setShops(list);
+      add(!item.shop && !list.length);
     });
   }, [id]);
   if (!card) return <a href="/admin">Back to cards</a>;
@@ -39,22 +40,16 @@ export default function CardSetup({ id, run, busy, notify }) {
         <h1>{card.number}</h1>
         <em data-status={card.status}>{card.status}</em>
       </div>
-      {card.createdAt && (
-        <p>Card created <time dateTime={card.createdAt}>{new Date(card.createdAt).toLocaleString()}</time></p>
-      )}
-      {card.updatedAt && <p>Card updated {new Date(card.updatedAt).toLocaleString()}</p>}
       <section>
         <h2>Shop assignment</h2>
         {card.shop && (
           <p>
             {card.shop._id} · {card.shop.name}
             <br />
-            {card.shop.address}
+            {card.shop.address && <>{card.shop.address}<br /></>}
+            Opens: <a href={card.shop.reviewUrl} target="_blank" rel="noreferrer">{card.shop.reviewUrl}</a>
             <br />
-            {card.shop.updatedAt && <>Shop updated {new Date(card.shop.updatedAt).toLocaleString()}<br /></>}
-            Google review link: <a href={card.shop.reviewUrl}>{card.shop.reviewUrl}</a>
-            <br />
-            <a href={"/admin/shops/" + card.shop._id}>Edit shop details and review link</a>
+            <a href={"/admin/shops/" + card.shop._id}>Edit shop and link</a>
           </p>
         )}
         <div className="actions">
@@ -162,7 +157,7 @@ export default function CardSetup({ id, run, busy, notify }) {
               if (
                 confirm(
                   "Permanently delete " + card.number +
-                    "? Its number can be reused. Previously printed QR codes with this number will then open the new assignment.",
+                    "? Its printed QR and NFC will stop working and the number will not be used again. To pause a card, use Disable.",
                 )
               )
                 run(async () => {

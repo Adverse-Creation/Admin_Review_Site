@@ -5,6 +5,7 @@ import Cards from "./pages/Cards";
 import CardSetup from "./pages/CardSetup";
 import Shops from "./pages/Shops";
 import Login from "./pages/Login";
+import Password from "./pages/Password";
 import "./style.css";
 
 function App() {
@@ -14,6 +15,7 @@ function App() {
     [busy, setBusy] = useState(false);
   const parts = location.pathname.split("/");
   const shopScreen = parts[2] === "shops",
+    passwordScreen = parts[2] === "password",
     id = parts[3];
   useEffect(() => {
     const out = () => setAuth(false);
@@ -73,11 +75,14 @@ function App() {
       </header>
       {auth && (
         <nav>
-          <a className={!shopScreen ? "current" : ""} href="/admin">
+          <a className={!shopScreen && !passwordScreen ? "current" : ""} href="/admin">
             Cards
           </a>
           <a className={shopScreen ? "current" : ""} href="/admin/shops">
             Shops
+          </a>
+          <a className={passwordScreen ? "current" : ""} href="/admin/password">
+            Password
           </a>
         </nav>
       )}
@@ -91,6 +96,8 @@ function App() {
           <p>Loading…</p>
         ) : !auth ? (
           <Login run={run} busy={busy} onLogin={() => setAuth(true)} />
+        ) : passwordScreen ? (
+          <Password {...props} />
         ) : shopScreen ? (
           <Shops key={id || "directory"} {...props} />
         ) : id ? (

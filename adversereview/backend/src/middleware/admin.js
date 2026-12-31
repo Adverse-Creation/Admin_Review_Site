@@ -2,6 +2,7 @@ import session from "express-session";
 import MongoStore from "connect-mongo";
 import mongoose from "mongoose";
 import { fail } from "./errors.js";
+import { currentHash, fingerprint } from "../services/password.service.js";
 
 export function adminMiddleware(production) {
   const origins = new Set([process.env.PUBLIC_BASE_URL]);
@@ -29,7 +30,7 @@ export function adminMiddleware(production) {
       }),
       cookie: {
         httpOnly: true,
-        sameSite: "lax",
+        sameSite: "strict",
         secure: production,
         maxAge: 8 * 60 * 60 * 1000,
       },
@@ -37,7 +38,9 @@ export function adminMiddleware(production) {
   ];
 }
 
-export function requireAdmin(req, res, next) {
-  if (req.session.admin) return next();
+// A session stays valid only while the password it signed in with is current.
+export async function requireAdmin(req, res, next) {
+  if (req.session.admin && req.session.admin === fingerprint(await currentHash()))
+    return next();
   res.status(401).json({ error: "Sign in to continue." });
 }

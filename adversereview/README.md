@@ -1,6 +1,6 @@
 # Adverse Card Manager
 
-Adverse Creation ke pre-printed Google review cards ka admin panel. QR aur NFC par ek permanent card URL hota hai. Shop ka Google link update karte hi uske sab active cards naya destination kholte hain.
+Adverse Creation ke pre-printed Google review cards ka admin panel. QR aur NFC par ek permanent card URL hota hai. Shop ka link update karte hi uske sab active cards naya destination kholte hain. Link Google review, Instagram, website, kuch bhi ho sakta hai (http/https).
 
 ## Local setup
 
@@ -15,7 +15,11 @@ Adverse Creation ke pre-printed Google review cards ka admin panel. QR aur NFC p
 
 Cards → batch size (1–100) → Create batch. Naye cards selected milenge. Export ZIP mein har card ka SVG aur matching manifest.csv hai. QR ka white border preserve karo. Phone ki NFC-writing app mein matching NFC URL ko URL record ke roop mein likho. Card Setup mein single QR download, Copy NFC URL aur Test card bhi hain.
 
-Card select karo → existing shop choose karo ya Add new shop se details bharo → assignment save karo. Shop ka review link direct HTTPS Google link hona chahiye. Website alag admin reference hai. Unassign karne ke liye shop dropdown mein Unassigned save karo. Disable karne par number reserved rehta hai. Permanent delete se number free hota hai. Reuse hone par purana printed QR bhi nayi assignment kholega. Shop delete karne se pehle uske cards hatao ya reassign karo.
+Card select karo → existing shop choose karo ya Add new shop mein naam aur redirect link bharo → save karo. Address optional hai. Link koi bhi web link ho sakta hai; `https://` na likho to apne aap lag jaata hai. Unassign karne ke liye shop dropdown mein Unassigned save karo. Disable karne par number reserved rehta hai. Permanent delete ke baad woh printed card kaam nahi karta aur uska number dobara kabhi use nahi hota. Shop delete karne se pehle uske cards hatao ya reassign karo.
+
+## Password
+
+Admin panel → Password se badlo. Badalne par baaki devices sign out ho jaate hain. Password bhool gaye to `npm run hash` se naya hash banao, `ADMIN_PASSWORD_HASH` mein set karo aur restart karo; woh database wale password ko override kar deta hai.
 
 ## Render par ek service
 
@@ -23,6 +27,12 @@ Card select karo → existing shop choose karo ya Add new shop se details bharo 
 - Render → Environment mein `NODE_ENV=production`, Atlas ka `MONGODB_URI`, `ADMIN_PASSWORD_HASH` aur strong `SESSION_SECRET` set karo. Atlas user ko app database mein read/write do aur Render ke outbound IPs ko Atlas Network Access mein allow karo. Render apna PORT deta hai.
 - Settings → Custom Domains mein apna subdomain add karo, DNS provider par Render ke diye record set karo aur Verify karo. HTTPS certificate active hone do. [Render custom domains](https://render.com/docs/custom-domains)
 - **Print karne se pehle** Render → Environment → `PUBLIC_BASE_URL` mein final HTTPS origin set karo, jaise `https://go.adversecreation.in` (domain tumhara aur verified hona chahiye). End mein slash ya path mat lagao. Redeploy karo, isi domain par login karo, ek QR scan karke check karo. Domain badalne par pehle se printed links purane domain par jaate rahenge.
+
+Login rate limit client IP par chalta hai. Aage Vercel jaisa extra proxy ho to sabka IP ek dikh sakta hai. Ek galat password daalo, server log mein `Failed login from <ip>` dekho; agar woh tumhara IP nahi hai to `TRUST_PROXY` badhao (2, phir 3).
+
+## Backup
+
+Database mein hi card → shop → link ki mapping hai. Data gaya to printed cards kaam nahi karenge. Atlas backup on karo ya regular `mongodump` lo.
 
 ## Health aur external monitoring
 
